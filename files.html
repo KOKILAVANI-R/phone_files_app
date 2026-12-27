@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Files</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { min-height: 100vh; display: grid; place-items: center; background: #cfd8d6; font-family: system-ui, sans-serif; color: #17211f; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; border: 0; background: #e8efed; border-radius: 24px; padding: 10px 16px; }
+button:active { transform: scale(.95); }
+
+/* Phone frame */
+.phone { position: relative; width: min(375px, 100vw); height: min(760px, 100vh); display: flex; flex-direction: column; background: #fff; border: 9px solid #111; border-radius: 44px; overflow: hidden; }
+header { padding: 26px 20px 12px; font-size: 28px; font-weight: 700; }
+main { flex: 1; overflow: auto; padding: 0 18px 18px; }
+h3 { margin: 16px 0 8px; font-size: 15px; color: #5a6a66; }
+
+/* Bottom tab bar */
+nav { display: flex; overflow-x: auto; border-top: 1px solid #e3eae8; background: #f6f9f8; padding: 8px 4px 12px; }
+nav button { flex: 1 0 auto; background: none; font-size: 12px; padding: 8px 10px; }
+nav button.on { background: #cdeee0; font-weight: 700; }
+
+/* Lists and inputs */
+.row { display: block; width: 100%; text-align: left; padding: 14px 4px; background: none; border-radius: 0; border-bottom: 1px solid #edf1f0; }
+input { width: 100%; padding: 13px 18px; margin-bottom: 10px; border: 0; border-radius: 26px; background: #eef3f2; }
+.wrap { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin: 12px 0; }
+.grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.grid button { padding: 18px 4px; font-size: 14px; }
+
+/* Keypad */
+.keys { justify-items: center; margin-bottom: 8px; }
+.keys button { width: 74px; height: 74px; border-radius: 50%; font-size: 28px; }
+.abc { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; }
+.abc button { padding: 8px 11px; border-radius: 8px; }
+
+/* Calling screen */
+main:has(.red) { background: #12302a; color: #fff; text-align: center; padding-top: 80px; }
+main:has(.red) h3 { color: #fff; font-size: 24px; margin-bottom: 240px; }
+main:has(.red) button { color: #17211f; }
+main:has(.red) button.red { background: #d93a32; color: #fff; }
+
+/* App icon on the home screen */
+.home { position: absolute; inset: 0; z-index: 2; display: grid; place-content: center; justify-items: center; gap: 8px; background: linear-gradient(#1d4f57, #6fa79a); color: #fff; transition: .3s; }
+.home button { width: 84px; height: 84px; border-radius: 24px; background: #fff; font-size: 42px; }
+.home.hide { opacity: 0; transform: scale(1.4); pointer-events: none; }
+
+.home button { background: #e0a526; }
+</style>
+</head>
+<body>
+<div class="phone">
+  <div class="home" id="home">
+    <button id="icon">📁</button>
+    <span>Files</span>
+  </div>
+  <header>Files</header>
+  <main id="page"></main>
+  <nav id="tabs"></nav>
+</div>
+
+<script>
+/* ---------- HELPERS ---------- */
+const page = document.getElementById("page");
+const now = () => new Date().toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit"});
+function el(tag, text, fn, cls) {
+  const e = document.createElement(tag);
+  e.textContent = text;
+  if (fn) e.onclick = fn;
+  if (cls) e.className = cls;
+  return e;
+}
+const add = (...x) => page.append(...x);
+const title = t => add(el("h3", t));
+const item = (text, fn) => add(el(fn ? "button" : "div", text, fn, "row"));
+function buttons(list, box = "wrap") {
+  const d = el("div", "", null, box);
+  list.forEach(([t, f]) => d.append(el("button", t, f)));
+  add(d);
+}
+function input(hint, value = "") {
+  const i = el("input", "");
+  i.placeholder = hint;
+  i.value = value;
+  add(i);
+  return i;
+}
+function open(fn) { page.innerHTML = ""; fn(); }
+
+/* ---------- FILES APP ---------- */
+const folders = {
+  Downloads:["com.snapchat.android","com.whatsapp","data","db","download","Quick Share","Shared"],
+  Images:[".pic","Camera","Collage","com.snapchat.android","private","Screenshots","Wallpaper","WhatsApp"],
+  Videos:["Camera","Documents","Download","private","WhatsApp","Snapchat"],
+  Audio:["Download","Quick Share","Ringtones","Standard recordings"],
+  Documents:["Download","Image to PDF","PDF to DOC"],
+  Apps:["Installed apps","APK files"]
+};
+const ext = {Downloads:"zip",Images:"jpg",Videos:"mp4",Audio:"mp3",Documents:"pdf",Apps:"apk"};
+const files = [];
+for (const cat in folders) folders[cat].forEach(f => files.push({cat, folder:f, name:`${f} file.${ext[cat]}`}));
+let recent = files.slice(0, 3);
+
+function fileList(list) {
+  if (!list.length) item("No files here");
+  list.forEach(f => item("📄 " + f.name, () => {
+    recent = [f, ...recent.filter(x => x !== f)];
+    open(() => {
+      title(f.name);
+      item(`${f.cat} / ${f.folder}`);
+      buttons([
+        ["Open", () => item("Opened " + f.name + " (demo)")],
+        ["Share", () => item("Shared with Quick Share (demo)")],
+        ["Rename", () => { const n = prompt("New name", f.name); if (n) { f.name = n; item("Renamed to " + n); } }],
+        ["Delete", () => { files.splice(files.indexOf(f), 1); recent = recent.filter(x => x !== f); open(fileTabs.Home); }]
+      ]);
+    });
+  }));
+}
+function category(cat) {
+  title(cat);
+  item("All", () => open(() => { title("All " + cat); fileList(files.filter(f => f.cat === cat)); }));
+  folders[cat].forEach(n => item("📁 " + n, () => open(() => { title(n); fileList(files.filter(f => f.cat === cat && f.folder === n)); })));
+}
+const fileTabs = {
+  Home() {
+    title("Recently used");
+    fileList(recent.slice(0, 3));
+    buttons([["See all", () => open(() => { title("All recent files"); fileList(recent); })]]);
+    title("Categories");
+    buttons(Object.keys(folders).map(c => [c, () => open(() => category(c))]), "grid");
+  },
+  Search() {
+    const s = input("Search files"), box = el("div", "");
+    add(box);
+    s.oninput = () => { const at = page.children.length; fileList(files.filter(f => f.name.toLowerCase().includes(s.value.toLowerCase()))); box.replaceChildren(...[...page.children].slice(at)); };
+    s.oninput();
+  },
+  Storage() { title("Storage (sample)"); item("Used 42 GB of 128 GB"); Object.keys(folders).forEach(c => item(`${c}: ${files.filter(f => f.cat === c).length} files`)); }
+};
+
+/* ---------- START ---------- */
+const bar = document.getElementById("tabs");
+const icons = ["🏠","🔍","💾"];
+
+function go(tab) {
+  [...bar.children].forEach(b => b.classList.toggle("on", b.dataset.tab === tab));
+  open(fileTabs[tab]);
+}
+
+Object.keys(fileTabs).forEach((tab, i) => {
+  const b = el("button", "", () => go(tab));
+  b.dataset.tab = tab;
+  b.innerHTML = icons[i] + "<br>" + tab;
+  bar.append(b);
+});
+
+document.getElementById("icon").onclick = () => document.getElementById("home").classList.add("hide");
+go(Object.keys(fileTabs)[0]);
+</script>
+</body>
+</html>

@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phone</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { min-height: 100vh; display: grid; place-items: center; background: #cfd8d6; font-family: system-ui, sans-serif; color: #17211f; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; border: 0; background: #e8efed; border-radius: 24px; padding: 10px 16px; }
+button:active { transform: scale(.95); }
+
+/* Phone frame */
+.phone { position: relative; width: min(375px, 100vw); height: min(760px, 100vh); display: flex; flex-direction: column; background: #fff; border: 9px solid #111; border-radius: 44px; overflow: hidden; }
+header { padding: 26px 20px 12px; font-size: 28px; font-weight: 700; }
+main { flex: 1; overflow: auto; padding: 0 18px 18px; }
+h3 { margin: 16px 0 8px; font-size: 15px; color: #5a6a66; }
+
+/* Bottom tab bar */
+nav { display: flex; overflow-x: auto; border-top: 1px solid #e3eae8; background: #f6f9f8; padding: 8px 4px 12px; }
+nav button { flex: 1 0 auto; background: none; font-size: 12px; padding: 8px 10px; }
+nav button.on { background: #cdeee0; font-weight: 700; }
+
+/* Lists and inputs */
+.row { display: block; width: 100%; text-align: left; padding: 14px 4px; background: none; border-radius: 0; border-bottom: 1px solid #edf1f0; }
+input { width: 100%; padding: 13px 18px; margin-bottom: 10px; border: 0; border-radius: 26px; background: #eef3f2; }
+.wrap { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin: 12px 0; }
+.grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.grid button { padding: 18px 4px; font-size: 14px; }
+
+/* Keypad */
+.keys { justify-items: center; margin-bottom: 8px; }
+.keys button { width: 74px; height: 74px; border-radius: 50%; font-size: 28px; }
+.abc { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; }
+.abc button { padding: 8px 11px; border-radius: 8px; }
+
+/* Calling screen */
+main:has(.red) { background: #12302a; color: #fff; text-align: center; padding-top: 80px; }
+main:has(.red) h3 { color: #fff; font-size: 24px; margin-bottom: 240px; }
+main:has(.red) button { color: #17211f; }
+main:has(.red) button.red { background: #d93a32; color: #fff; }
+
+/* App icon on the home screen */
+.home { position: absolute; inset: 0; z-index: 2; display: grid; place-content: center; justify-items: center; gap: 8px; background: linear-gradient(#1d4f57, #6fa79a); color: #fff; transition: .3s; }
+.home button { width: 84px; height: 84px; border-radius: 24px; background: #fff; font-size: 42px; }
+.home.hide { opacity: 0; transform: scale(1.4); pointer-events: none; }
+
+.home button { background: #1f9d63; }
+</style>
+</head>
+<body>
+<div class="phone">
+  <div class="home" id="home">
+    <button id="icon">📞</button>
+    <span>Phone</span>
+  </div>
+  <header>Phone</header>
+  <main id="page"></main>
+  <nav id="tabs"></nav>
+</div>
+
+<script>
+/* ---------- HELPERS ---------- */
+const page = document.getElementById("page");
+const now = () => new Date().toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit"});
+function el(tag, text, fn, cls) {
+  const e = document.createElement(tag);
+  e.textContent = text;
+  if (fn) e.onclick = fn;
+  if (cls) e.className = cls;
+  return e;
+}
+const add = (...x) => page.append(...x);
+const title = t => add(el("h3", t));
+const item = (text, fn) => add(el(fn ? "button" : "div", text, fn, "row"));
+function buttons(list, box = "wrap") {
+  const d = el("div", "", null, box);
+  list.forEach(([t, f]) => d.append(el("button", t, f)));
+  add(d);
+}
+function input(hint, value = "") {
+  const i = el("input", "");
+  i.placeholder = hint;
+  i.value = value;
+  add(i);
+  return i;
+}
+function open(fn) { page.innerHTML = ""; fn(); }
+
+/* ---------- PHONE APP ---------- */
+let contacts = [
+  {name:"Amma",num:"9876543210",fav:true},
+  {name:"Arun Kumar",num:"9000011111"},
+  {name:"Priya",num:"9000022222"}
+];
+let calls = [
+  {num:"9876543210",type:"Incoming",time:"09:15",sec:120},
+  {num:"9000011111",type:"Missed",time:"10:40",sec:0},
+  {num:"1400012345",type:"Missed",time:"11:05",sec:0,spam:true}
+];
+let recordings = ["Amma - 09:15 (2 min)"], blocked = [], number = "";
+const nameOf = n => (contacts.find(c => c.num === n) || {}).name || n;
+
+
+function callList(list) {
+  if (!list.length) item("No calls here");
+  list.forEach(c => item(`${c.spam ? "⚠️ " : ""}${nameOf(c.num)}  •  ${c.type}  •  ${c.time}`, () => open(() => details(c.num))));
+}
+function dial(num) {
+  if (!num) return;
+  if (blocked.includes(num)) return open(() => title("This number is blocked"));
+  const start = Date.now();
+  open(() => {
+    title("Calling " + nameOf(num) + "…");
+    let rec = false;
+    buttons([
+      ["⏺ Record", e => { rec = true; e.target.textContent = "Recording…"; }],
+      ["End call", () => {
+        const sec = Math.round((Date.now() - start) / 1000);
+        calls.unshift({num, type:"Outgoing", time:now(), sec});
+        if (rec) recordings.unshift(`${nameOf(num)} - ${now()} (${sec} sec)`);
+        open(() => details(num));
+      }]
+    ]);
+    page.lastChild.lastChild.className = "red";   // red "End call" button
+  });
+}
+function details(num) {
+  const c = contacts.find(x => x.num === num);
+  title(nameOf(num));
+  item(num);
+  buttons([
+    ["📞 Call", () => dial(num)],
+    ["💬 Message", () => open(() => {
+      title("Message " + nameOf(num));
+      const m = input("Type a message");
+      buttons([["Send", () => { if (m.value) { item("You: " + m.value); m.value = ""; } }]]);
+    })],
+    ["🔍 Lookup", () => item(c ? "Saved contact: " + c.name : "Not in your contacts")],
+    c ? [c.fav ? "★ Remove favourite" : "☆ Favourite", () => { c.fav = !c.fav; open(() => details(num)); }]
+      : ["➕ Add contact", () => open(() => addContact(num))],
+    ...(c ? [["🗑 Delete", () => { contacts = contacts.filter(x => x !== c); open(() => details(num)); }]] : [])
+  ]);
+  title("Recent activity (call time)");
+  calls.filter(x => x.num === num).forEach(x => item(`${x.type} • ${x.time} • ${x.sec} sec`));
+  title("Settings");
+  item(blocked.includes(num) ? "Unblock number" : "🚫 Block and report spam", () => {
+    const isBlocked = blocked.includes(num);
+    blocked = isBlocked ? blocked.filter(n => n !== num) : [...blocked, num];
+    calls.forEach(x => { if (x.num === num) x.spam = !isBlocked; });
+    open(() => details(num));
+  });
+}
+function addContact(num = "") {
+  title("Add contact");
+  const first = input("First name"), last = input("Surname"), phone = input("Number", num);
+  buttons([["Save", () => {
+    if (!first.value.trim() || !phone.value.trim()) return item("Enter first name and number");
+    contacts.push({name:(first.value + " " + last.value).trim(), num:phone.value.trim()});
+    open(() => details(phone.value.trim()));
+  }]]);
+}
+function search() {
+  title("Search contact");
+  const s = input("Name or number");
+  const abc = el("div", "", null, "abc"), results = el("div", "");
+  const draw = () => results.replaceChildren(...contacts
+    .filter(c => (c.name + c.num).toLowerCase().includes(s.value.toLowerCase()))
+    .map(c => el("button", `${c.name} • ${c.num}`, () => open(() => details(c.num)), "row")));
+  [..."abcdefghijklmnopqrstuvwxyz⌫"].forEach(k => abc.append(el("button", k, () => {
+    s.value = k === "⌫" ? s.value.slice(0, -1) : s.value + k;
+    draw();
+  })));
+  add(abc);
+  buttons([["🎤 Mic", () => {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) return item("Voice search is not supported in this browser");
+    const r = new SR();
+    r.onresult = e => { s.value = e.results[0][0].transcript.replace(/\.$/, ""); draw(); };
+    r.onerror = () => item("Mic did not work. Allow microphone access.");
+    r.start();
+  }]]);
+  add(results);
+  s.oninput = draw;
+  draw();
+}
+function keypad() {
+  const screen = input("Number", number);
+  screen.oninput = () => number = screen.value;
+  buttons([..."123456789*0#"].map(k => [k, () => screen.value = number += k]), "grid keys");
+  buttons([["📞 Call", () => dial(number)], ["⌫", () => screen.value = number = number.slice(0, -1)], ["Save number", () => open(() => addContact(number))]]);
+}
+const phoneTabs = {
+  All() {
+    buttons([["🔍 Search", () => open(search)], ["Keypad", () => open(keypad)]]);
+    title("Favourites");
+    contacts.filter(c => c.fav).forEach(c => item("★ " + c.name, () => open(() => details(c.num))));
+    title("Today’s calls");
+    callList(calls);
+  },
+  Missed() { title("Missed calls"); callList(calls.filter(c => c.type === "Missed")); },
+  Contacts() {
+    title("All contacts");
+    buttons([["🔍 Search", () => open(search)], ["➕ Create contact", () => open(() => addContact())]]);
+    [...contacts].sort((a, b) => a.name.localeCompare(b.name)).forEach(c => item(`${c.fav ? "★ " : ""}${c.name} • ${c.num}`, () => open(() => details(c.num))));
+  },
+  "Non-spam"() { title("Calls without company calls"); callList(calls.filter(c => !c.spam)); },
+  Spam() { title("Company and spam calls"); callList(calls.filter(c => c.spam)); },
+  Recordings() { title("Call recordings (demo)"); recordings.forEach(r => item("🎙 " + r)); }
+};
+
+/* ---------- START ---------- */
+const bar = document.getElementById("tabs");
+const icons = ["🕘","📵","👤","✅","⚠️","🎙"];
+
+function go(tab) {
+  [...bar.children].forEach(b => b.classList.toggle("on", b.dataset.tab === tab));
+  open(phoneTabs[tab]);
+}
+
+Object.keys(phoneTabs).forEach((tab, i) => {
+  const b = el("button", "", () => go(tab));
+  b.dataset.tab = tab;
+  b.innerHTML = icons[i] + "<br>" + tab;
+  bar.append(b);
+});
+
+document.getElementById("icon").onclick = () => document.getElementById("home").classList.add("hide");
+go(Object.keys(phoneTabs)[0]);
+</script>
+</body>
+</html>
